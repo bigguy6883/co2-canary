@@ -1,0 +1,4 @@
+wifi_config.py
+__pycache__/
+*.pyc
+last_collector.txt
