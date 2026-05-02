@@ -1,25 +1,14 @@
 """
 Canary hardware bring-up test.
-Exercises SCD41 (I2C), SG90 servo (PWM on GP15), and WS2812B ring (GP16).
-Safe to re-run. Designed for Pico W / Pico 2 W with MicroPython.
+Exercises SCD41 (I2C on D4/D5) and SG90 servo (PWM on D1).
+Safe to re-run. Designed for Seeed XIAO ESP32-C3 with MicroPython.
 """
 import time
 from machine import I2C, Pin, PWM
-import neopixel
 
-NUM_LEDS = 16          # change to 8 if you have an 8-LED ring
-SERVO_PIN = 15
-LED_PIN = 16
-SDA_PIN, SCL_PIN = 4, 5
+SERVO_PIN = 3
+SDA_PIN, SCL_PIN = 6, 7
 SCD41_ADDR = 0x62
-
-# ---------- LEDs ----------
-np = neopixel.NeoPixel(Pin(LED_PIN), NUM_LEDS)
-
-def fill(r, g, b):
-    for i in range(NUM_LEDS):
-        np[i] = (r, g, b)
-    np.write()
 
 # ---------- Servo ----------
 servo = PWM(Pin(SERVO_PIN))
@@ -52,11 +41,6 @@ def scd_data_ready():
     return ((d[0] << 8) | d[1]) & 0x07FF != 0
 
 # ---------- Test sequence ----------
-print("== LED test ==")
-for color in [(40,0,0),(0,40,0),(0,0,40),(40,40,0),(0,0,0)]:
-    fill(*color)
-    time.sleep(0.4)
-
 print("== Servo test (90 -> 30 -> 90) ==")
 servo_angle(90); time.sleep(0.6)
 servo_angle(30); time.sleep(0.6)
