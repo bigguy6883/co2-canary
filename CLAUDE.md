@@ -8,7 +8,7 @@
 
 A decorative bird-shaped air quality monitor inspired by the "Canary" concept — a yellow bird that physically **droops on its perch when CO₂ rises**, giving an intuitive, glanceable air quality signal.
 
-**Current status:** Hardware selected, 3D print design phase, MicroPython code scaffolding in progress.
+**Current status:** Porting from Raspberry Pi Pico W to Seeed XIAO ESP32-C3. NeoPixel ring removed. Bench bring-up on the XIAO is pending.
 
 ### Bring-up test — 2026-04-26 (Pico 2 W on breadboard)
 - **SCD41**: detected at I²C `0x62` on GP4/GP5. Baseline reading **776 ppm CO₂, 25.6 °C, 39.5 % RH** (sane indoor values, ~5s warm-up).
@@ -45,11 +45,10 @@ A decorative bird-shaped air quality monitor inspired by the "Canary" concept �
 
 | Component | Part | Notes |
 |---|---|---|
-| Microcontroller | Raspberry Pi Pico W (RP2040) | Wi-Fi capable, MicroPython |
+| Microcontroller | Seeed XIAO ESP32-C3 (RISC-V) | Wi-Fi capable, MicroPython, USB-C |
 | CO₂ Sensor | Sensirion SCD41 | NDIR, true CO₂ (not eCO₂), I²C |
 | Servo | SG90 micro servo | Drives the droop mechanism |
-| LED | WS2812B NeoPixel ring | Color = air quality indicator |
-| Power | USB-C 5V | Via Pico W onboard regulator |
+| Power | USB-C 5V | XIAO 5V pin sources from VBUS (no onboard 5V regulator) |
 | Enclosure | 3D printed, yellow PETG | Gyroid infill 15–20% body, 40%+ base |
 
 ---
@@ -57,27 +56,25 @@ A decorative bird-shaped air quality monitor inspired by the "Canary" concept �
 ## Wiring / Pin Assignments
 
 ```
-Pico W GPIO  →  Peripheral
+XIAO ESP32-C3       →  Peripheral
 ─────────────────────────────────────────
-GP4  (SDA)   →  SCD41 SDA
-GP5  (SCL)   →  SCD41 SCL
-3V3          →  SCD41 VDD
-GND          →  SCD41 GND
+D4 (GPIO 6, SDA)    →  SCD41 SDA
+D5 (GPIO 7, SCL)    →  SCD41 SCL
+3V3                 →  SCD41 VDD
+GND                 →  SCD41 GND
 
-GP15         →  SG90 Signal (PWM)
-5V (VBUS)    →  SG90 VCC
-GND          →  SG90 GND
-
-GP16         →  WS2812B Data In
-3V3          →  WS2812B VCC  (small ring only; larger rings need 5V direct)
-GND          →  WS2812B GND
+D1 (GPIO 3)         →  SG90 Signal (PWM)
+5V                  →  SG90 VCC   (VBUS-derived)
+GND                 →  SG90 GND
 ```
 
-**I2C note:** GP4/GP5 is I2C0 on the Pico W. Valid alternative pairs: GP0/GP1, GP8/GP9. Always declare explicitly in MicroPython:
+**I2C note:** D4/D5 (GPIO 6/7) are the hardware-default SDA/SCL on the XIAO ESP32-C3 and map to MicroPython `I2C(0, ...)`. Always declare explicitly:
 ```python
 from machine import I2C, Pin
-i2c = I2C(0, sda=Pin(4), scl=Pin(5), freq=400_000)
+i2c = I2C(0, sda=Pin(6), scl=Pin(7), freq=400_000)
 ```
+
+**Servo pin choice:** D1 (GPIO 3) avoids the onboard LED on GPIO 8, the BOOT button on GPIO 9, and the UART pins on GPIO 20/21.
 
 ---
 
@@ -147,41 +144,6 @@ def co2_to_angle(ppm):
 
 ---
 
-## LED Color Scheme (WS2812B)
-
-| CO₂ (ppm) | Color | Status |
-|---|---|---|
-| < 800 | Green | Good |
-| 800–1200 | Yellow | Moderate |
-| 1200–1600 | Orange | Poor |
-| > 1600 | Red | Bad |
-
-**WS2812B on Pico W:**
-```python
-from machine import Pin
-import neopixel
-
-NUM_LEDS = 8  # adjust for your ring
-np = neopixel.NeoPixel(Pin(16), NUM_LEDS)
-
-def set_color(r, g, b):
-    for i in range(NUM_LEDS):
-        np[i] = (r, g, b)
-    np.write()
-
-def co2_to_color(ppm):
-    if ppm < 800:
-        return (0, 40, 0)      # dim green
-    elif ppm < 1200:
-        return (40, 40, 0)     # yellow
-    elif ppm < 1600:
-        return (40, 15, 0)     # orange
-    else:
-        return (40, 0, 0)      # red
-```
-
----
-
 ## 3D Print Design
 
 **Parts:**
@@ -204,12 +166,12 @@ def co2_to_color(ppm):
 ```
 canary_co2/
 ├── main.py           # Boot entry point
-├── canary.py         # Main control loop
-├── scd41.py          # SCD41 I2C driver
-├── servo.py          # Servo PWM helper
-├── leds.py           # NeoPixel color logic
+├── canary.py         # Main control loop (SCD41 + servo + Wi-Fi logger)
+├── config.py         # Pin assignments and tunable thresholds
+├── wifi_logger.py    # Wi-Fi + collector POST helper
 ├── wifi_config.py    # Wi-Fi credentials (gitignored)
-└── config.py         # Thresholds, pin assignments
+├── servo_tune.py     # Interactive servo tuner (bench tool)
+└── test_hardware.py  # SCD41 + servo bring-up test
 ```
 
 ---
@@ -243,23 +205,26 @@ We evaluated three approaches:
 
 ## Development Setup
 
-**Flash MicroPython to Pico W:**
+**Flash MicroPython to the XIAO ESP32-C3:**
 ```bash
-# Hold BOOTSEL, plug in USB → appears as RPI-RP2 drive
-# Download: https://micropython.org/download/RPI_PICO_W/
-# Drag .uf2 file onto the drive
+# Plug in via USB-C; the board will appear as /dev/ttyACM0
+# Download the latest ESP32_GENERIC_C3 firmware:
+#   https://micropython.org/download/ESP32_GENERIC_C3/
+
+esptool.py --chip esp32c3 --port /dev/ttyACM0 erase_flash
+esptool.py --chip esp32c3 --port /dev/ttyACM0 --baud 460800 \
+    write_flash -z 0x0 ESP32_GENERIC_C3-*.bin
 ```
 
 **Recommended tools:**
-- **Thonny IDE** — easiest for MicroPython file transfer and REPL
-- **mpremote** — CLI tool for file sync: `mpremote cp canary.py :canary.py`
-- **rshell** — alternative CLI
+- **mpremote** — CLI for file sync and REPL: `mpremote cp canary.py :canary.py`, `mpremote connect /dev/ttyACM0`
+- **Thonny IDE** — friendlier file transfer / REPL for one-off pokes
 
 **Test sensor connection:**
 ```python
-# Run in Thonny REPL to verify I2C scan
+# Run in mpremote REPL to verify I2C scan
 from machine import I2C, Pin
-i2c = I2C(0, sda=Pin(4), scl=Pin(5))
+i2c = I2C(0, sda=Pin(6), scl=Pin(7))
 print(i2c.scan())  # Should include 98 (0x62 = SCD41)
 ```
 
@@ -268,7 +233,6 @@ print(i2c.scan())  # Should include 98 (0x62 = SCD41)
 ## Known Issues / Decisions Pending
 
 - [ ] Linkage arm geometry — need to finalize pivot-to-servo distance
-- [ ] LED ring size — 8 LED vs 12 LED ring depending on body diameter
 - [ ] Wi-Fi logging — optional: POST readings to Home Assistant or local server
 - [ ] ASC calibration — leaving enabled; revisit if readings drift
 - [ ] Enclosure ventilation placement — must not block LED glow path
@@ -280,4 +244,6 @@ print(i2c.scan())  # Should include 98 (0x62 = SCD41)
 - **PETG over PLA** — better heat resistance for electronics enclosure, slightly flexible for pivot joint
 - **Gyroid infill** — equal strength in all directions, important for repeated droop motion
 - **SG90 over larger servo** — fits in base, sufficient torque for lightweight bird body
-- **GP4/GP5 for I2C** — clean pair, no conflicts with servo (GP15) or LED (GP16)
+- **D4/D5 (GPIO 6/7) for I2C** — hardware-default SDA/SCL on the XIAO ESP32-C3
+- **D1 (GPIO 3) for servo PWM** — avoids onboard LED (GPIO 8), BOOT button (GPIO 9), and UART pins (GPIO 20/21)
+- **Removed WS2812B ring (2026-05-02)** — bird now signals air quality via droop angle alone; simplifies enclosure and BOM
