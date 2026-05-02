@@ -2,7 +2,7 @@
 from machine import PWM, Pin
 import time
 
-_servo = PWM(Pin(15))
+_servo = PWM(Pin(3))
 _servo.freq(50)
 
 MIN_US = 500
