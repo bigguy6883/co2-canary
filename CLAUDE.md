@@ -8,7 +8,13 @@
 
 A decorative bird-shaped air quality monitor inspired by the "Canary" concept — a yellow bird that physically **droops on its perch when CO₂ rises**, giving an intuitive, glanceable air quality signal.
 
-**Current status:** Porting from Raspberry Pi Pico W to Seeed XIAO ESP32-C3. NeoPixel ring removed. Bench bring-up on the XIAO is pending.
+**Current status:** Running on Seeed XIAO ESP32-C3 with SCD41 + SG90; bench-verified 2026-05-02. Wi-Fi logger posting to homelab:5004 collector.
+
+### Bring-up test — 2026-05-02 (XIAO ESP32-C3 on breadboard)
+- **MicroPython firmware:** `ESP32_GENERIC_C3` v1.28.0 (2026-04-06), flashed via `esptool.py erase_flash` + `write_flash -z 0x0`. REPL came up on `/dev/ttyACM0`, `os.uname()` reported `'ESP32C3 module with ESP32C3'`.
+- **SCD41:** detected at I²C `0x62` on D4/D5 (GPIO 6/7). Settled reading after ~30 s: **~358 ppm CO₂, 19.7 °C, 38.9 % RH**. Initial readings ran ~290–340 ppm (below outdoor baseline) because SCD41 ASC needs continuous operation to re-baseline after long idle — same algorithm on both ports, not chip-related.
+- **SG90 servo:** clean 0° → 180° → 0° sweep on D1 (GPIO 3), powered from the XIAO 5V pin. Calibration unchanged from the Pico W bench (0° = upright, 180° = drooped). No buzz, no brown-outs observed during the sweep.
+- **Wi-Fi logger end-to-end:** XIAO joined SSID `RoutersOfTheLostArk`, got `192.168.0.146`, resolved `homelab.local` via mDNS, POSTed three readings 60 s apart to `co2-collector` on homelab:5004 → all 200 OK, rows visible via `GET /co2/recent`.
 
 ### Bring-up test — 2026-04-26 (Pico 2 W on breadboard)
 - **SCD41**: detected at I²C `0x62` on GP4/GP5. Baseline reading **776 ppm CO₂, 25.6 °C, 39.5 % RH** (sane indoor values, ~5s warm-up).
