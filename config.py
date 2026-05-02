@@ -1,11 +1,12 @@
 """Canary CO2 Monitor — pin assignments and tunable thresholds."""
 
-# ---- Pins (Pico W / Pico 2 W) ----
-I2C_SDA = 4
-I2C_SCL = 5
-SERVO_PIN = 15
-LED_PIN = 16
-NUM_LEDS = 16
+# ---- Pins (XIAO ESP32-C3) ----
+# I2C0 hardware-default SDA/SCL on the XIAO.
+# Servo on D1 / GPIO 3 — avoids GPIO 8 (onboard LED), GPIO 9 (BOOT button),
+# and GPIO 20/21 (UART).
+I2C_SDA = 6
+I2C_SCL = 7
+SERVO_PIN = 3
 
 # ---- Servo calibration (SG90 + test arm, 2026-04-26) ----
 # Verified on bench: 0 deg = bird upright, 180 deg = bird fully drooped
@@ -15,12 +16,8 @@ UPRIGHT_ANGLE = 0
 DROOP_ANGLE = 180
 
 # ---- CO2 thresholds (ppm) ----
-CO2_GOOD = 800        # below this = green / fully upright
-CO2_BAD = 1600        # above this = red / fully drooped
-# 800-1200 ppm = yellow, 1200-1600 = orange (see canary.py)
-
-# ---- LED brightness (0-255 per channel; whole ring is filled) ----
-LED_BRIGHTNESS_MAX = 40  # keep modest — 16 LEDs at full white = ~960 mA
+CO2_GOOD = 800        # below this = fully upright
+CO2_BAD = 1600        # above this = fully drooped
 
 # ---- Wi-Fi logger ----
 DEVICE_NAME = "canary-01"
