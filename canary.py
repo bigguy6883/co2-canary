@@ -122,7 +122,8 @@ def run():
                 t_f = t * 9 / 5 + 32
                 print("CO2={:4d} ppm  T={:.1f}F ({:.1f}C)  RH={:.1f}%  -> angle={:.0f}".format(
                     co2, t_f, t, h, target))
-                servo_ease_to(target)
+                if abs(target - _current_angle) >= C.SERVO_DEADBAND_DEG:
+                    servo_ease_to(target)
 
                 due = (last_attempt is None or
                        time.ticks_diff(time.ticks_ms(), last_attempt) >= C.LOG_INTERVAL_S * 1000)

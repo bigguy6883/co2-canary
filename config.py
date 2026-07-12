@@ -14,6 +14,7 @@ SERVO_MIN_US = 500
 SERVO_MAX_US = 2400
 UPRIGHT_ANGLE = 0
 DROOP_ANGLE = 180
+SERVO_DEADBAND_DEG = 2   # skip easing when target moved less than this
 
 # ---- CO2 thresholds (ppm) ----
 CO2_GOOD = 800        # below this = fully upright
