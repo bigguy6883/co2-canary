@@ -34,10 +34,25 @@ def scd_data_ready():
     d = i2c.readfrom(SCD_ADDR, 3)
     return ((d[0] << 8) | d[1]) & 0x07FF != 0
 
+def _crc8(data):
+    """Sensirion CRC-8: poly 0x31, init 0xFF (datasheet section 3.12)."""
+    crc = 0xFF
+    for b in data:
+        crc ^= b
+        for _ in range(8):
+            if crc & 0x80:
+                crc = ((crc << 1) ^ 0x31) & 0xFF
+            else:
+                crc = (crc << 1) & 0xFF
+    return crc
+
 def scd_read():
     _scd_cmd(CMD_READ_MEAS)
     time.sleep_ms(2)
     d = i2c.readfrom(SCD_ADDR, 9)
+    for i in (0, 3, 6):
+        if _crc8(d[i:i + 2]) != d[i + 2]:
+            raise OSError("SCD41 CRC mismatch")
     co2 = (d[0] << 8) | d[1]
     t = -45 + 175 * ((d[3] << 8) | d[4]) / 65535
     h = 100 * ((d[6] << 8) | d[7]) / 65535
