@@ -88,25 +88,30 @@ def _tcp_probe(host, port, timeout=2):
 
 
 def resolve_collector(force_refresh=False):
-    """Return (host_string, port) of a reachable collector or (None, port)."""
+    """Return (host_string, port) of the collector or (None, port).
+
+    The cached last-known host is trusted without probing — the POST itself
+    validates it, and a POST failure invalidates the cache so the next
+    attempt re-resolves with force_refresh. Probing happens only when there
+    is no cache or on force_refresh.
+    """
     port = C.COLLECTOR_PORT
-    candidates = []
     if not force_refresh:
         c = _load_cache()
         if c:
-            candidates.append(c)
+            return c, port
+
+    candidates = []
     for h in C.COLLECTOR_HOSTNAMES:
-        if h not in candidates:
-            candidates.append(h)
+        candidates.append(h)
     for ip in C.COLLECTOR_FALLBACK_IPS:
         if ip not in candidates:
             candidates.append(ip)
 
     for h in candidates:
         if _tcp_probe(h, port):
-            if _cached_host != h:
-                _log("collector at", h)
-                _save_cache(h)
+            _log("collector at", h)
+            _save_cache(h)
             return h, port
     return None, port
 
