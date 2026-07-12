@@ -10,6 +10,8 @@ A decorative bird-shaped air quality monitor inspired by the "Canary" concept �
 
 **Current status:** Running on Seeed XIAO ESP32-C3 with SCD41 + SG90; bench-verified 2026-05-02. Wi-Fi logger posting to homelab:5004 collector.
 
+**2026-07-12 review fixes deployed:** CRC-8 validation on SCD41 reads, 60 s post backoff on failure, 2° servo deadband, cached-host trust (single connection per post). Bench-verified end-to-end: readings sane, post ok, no CRC errors.
+
 ### Bring-up test — 2026-05-02 (XIAO ESP32-C3 on breadboard)
 - **MicroPython firmware:** `ESP32_GENERIC_C3` v1.28.0 (2026-04-06), flashed via `esptool.py erase_flash` + `write_flash -z 0x0`. REPL came up on `/dev/ttyACM0`, `os.uname()` reported `'ESP32C3 module with ESP32C3'`.
 - **SCD41:** detected at I²C `0x62` on D4/D5 (GPIO 6/7). Settled reading after ~30 s: **~358 ppm CO₂, 19.7 °C, 38.9 % RH**. Initial readings ran ~290–340 ppm (below outdoor baseline) because SCD41 ASC needs continuous operation to re-baseline after long idle — same algorithm on both ports, not chip-related.
