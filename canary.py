@@ -113,7 +113,7 @@ def run():
     scd_start()
     time.sleep(5)  # warm-up
 
-    last_post = None  # post on first reading
+    last_attempt = None  # post on first reading
     while True:
         try:
             if scd_data_ready():
@@ -124,9 +124,10 @@ def run():
                     co2, t_f, t, h, target))
                 servo_ease_to(target)
 
-                due = (last_post is None or
-                       time.ticks_diff(time.ticks_ms(), last_post) >= C.LOG_INTERVAL_S * 1000)
+                due = (last_attempt is None or
+                       time.ticks_diff(time.ticks_ms(), last_attempt) >= C.LOG_INTERVAL_S * 1000)
                 if _LOGGER_OK and due:
+                    last_attempt = time.ticks_ms()
                     print("[canary] posting to collector...")
                     ok = wifi_logger.post({
                         "device": C.DEVICE_NAME,
@@ -136,8 +137,6 @@ def run():
                         "servo_angle": round(target, 1),
                     })
                     print("[canary] post:", "ok" if ok else "FAILED")
-                    if ok:
-                        last_post = time.ticks_ms()
             time.sleep(2)
         except Exception as e:
             print("loop error:", e)
