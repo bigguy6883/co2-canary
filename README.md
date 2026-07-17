@@ -4,8 +4,6 @@ A bird-shaped air quality monitor that **physically droops on its perch when ind
 
 Runs on a Seeed XIAO ESP32-C3 with MicroPython, a Sensirion SCD41 NDIR sensor, and an SG90 servo. Posts readings every 60 s to the [co2-collector](https://github.com/bigguy6883/co2-collector) dashboard over Wi-Fi (and keeps drooping locally if the network is down).
 
-![bird upright vs drooped placeholder]()
-
 ## How it works
 
 The SCD41 takes a true-NDIR CO₂ reading every ~5 s. The firmware maps ppm linearly to a servo angle:
