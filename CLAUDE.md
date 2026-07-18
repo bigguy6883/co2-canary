@@ -1,7 +1,5 @@
 # Canary CO2 Monitor — Project Context for Claude Code
 
-> Drop this file in your project root as `CLAUDE.md`. Claude Code will automatically read it as project context.
-
 ---
 
 ## Project Overview
@@ -18,12 +16,7 @@ A decorative bird-shaped air quality monitor inspired by the "Canary" concept �
 - **SG90 servo:** clean 0° → 180° → 0° sweep on D1 (GPIO 3), powered from the XIAO 5V pin. Calibration unchanged from the Pico W bench (0° = upright, 180° = drooped). No buzz, no brown-outs observed during the sweep.
 - **Wi-Fi logger end-to-end:** XIAO joined SSID `RoutersOfTheLostArk`, got `192.168.0.146`, resolved `homelab.local` via mDNS, POSTed three readings 60 s apart to `co2-collector` on homelab:5004 → all 200 OK, rows visible via `GET /co2/recent`.
 
-### Bring-up test — 2026-04-26 (Pico 2 W on breadboard)
-- **SCD41**: detected at I²C `0x62` on GP4/GP5. Baseline reading **776 ppm CO₂, 25.6 °C, 39.5 % RH** (sane indoor values, ~5s warm-up).
-- **SG90 servo**: clean 90° → 30° → 90° sweep on GP15, powered from VBUS. Calibrated against test arm: **0° = upright**, **180° = drooped**.
-- **WS2812B 16-LED ring**: verified on GP16 with VBUS power. Initial run failed due to miswire; worked after correcting (DIN pad + VBUS for power, not 3V3).
-- **Wi-Fi logger end-to-end (2026-04-26)**: Pico joined SSID `RoutersOfTheLostArk`, got `192.168.0.137`, resolved `homelab.local` via mDNS, POSTed sample reading to `co2-collector` on homelab:5004 → 200 OK, row in SQLite.
-- Test script lives at `test_hardware.py` in this repo; run with `mpremote connect /dev/ttyACM0 run test_hardware.py`.
+Hardware bring-up test script lives at `test_hardware.py` in this repo; run with `mpremote connect /dev/ttyACM0 run test_hardware.py`.
 
 ### Wi-Fi logger architecture
 - Credentials in `wifi_config.py` (gitignored).
@@ -94,29 +87,7 @@ i2c = I2C(0, sda=Pin(6), scl=Pin(7), freq=400_000)
 - **Also reads:** Temperature (±0.8°C) and Humidity (±6% RH)
 - **Warm-up:** ~5 seconds after `start_periodic_measurement()`; first reliable reading at ~30s
 - **Auto Self-Calibration (ASC):** Enabled by default. Assumes sensor sees ~400 ppm fresh air once per week. Leave enabled for normal indoor use.
-- **MicroPython library:** Use `scd4x-micropython` or Adafruit's SCD4x CircuitPython port adapted for MicroPython
-
-**Recommended MicroPython driver:**
-```python
-# Basic I2C communication pattern for SCD41
-START_PERIODIC = 0x21B1
-READ_MEASUREMENT = 0xEC05
-GET_DATA_READY = 0xE4B8
-
-def send_cmd(i2c, cmd):
-    i2c.writeto(0x62, bytes([(cmd >> 8) & 0xFF, cmd & 0xFF]))
-
-def read_measurement(i2c):
-    send_cmd(i2c, READ_MEASUREMENT)
-    time.sleep_ms(1)
-    data = i2c.readfrom(0x62, 9)
-    co2 = (data[0] << 8 | data[1])
-    temp_raw = (data[3] << 8 | data[4])
-    hum_raw = (data[6] << 8 | data[7])
-    temp = -45 + 175 * temp_raw / 65535
-    hum = 100 * hum_raw / 65535
-    return co2, temp, hum
-```
+- **Driver:** custom raw-I²C driver in this repo (see `canary.py`)
 
 ---
 
@@ -124,31 +95,7 @@ def read_measurement(i2c):
 
 The bird body pivots on a pin in the perch. The SG90 servo pulls a linkage arm to tilt the bird forward (droop) as CO₂ increases.
 
-**Servo PWM on Pico W (MicroPython):**
-```python
-from machine import PWM, Pin
-
-servo = PWM(Pin(15))
-servo.freq(50)  # 50 Hz standard servo
-
-def set_angle(degrees):
-    # SG90: ~500µs (0°) to ~2400µs (180°)
-    min_us, max_us = 500, 2400
-    us = min_us + (max_us - min_us) * degrees / 180
-    duty = int(us / 20000 * 65535)
-    servo.duty_u16(duty)
-
-# Upright = good air (low CO2)
-# Drooped = bad air (high CO2)
-UPRIGHT_ANGLE = 0     # bench-calibrated 2026-04-26 with test arm
-DROOP_ANGLE   = 180   # bench-calibrated 2026-04-26 with test arm
-
-def co2_to_angle(ppm):
-    # Map 400–2000 ppm → 90° to 30°
-    ppm = max(400, min(2000, ppm))
-    t = (ppm - 400) / (2000 - 400)
-    return int(UPRIGHT_ANGLE + t * (DROOP_ANGLE - UPRIGHT_ANGLE))
-```
+SG90 pulse range ~500 µs (0°) to ~2400 µs (180°) at 50 Hz. Bench-calibrated 2026-04-26 with test arm: **0° = upright** (good air), **180° = drooped** (bad air). Mapping code lives in `canary.py`/`config.py`.
 
 ---
 
@@ -166,21 +113,6 @@ def co2_to_angle(ppm):
 - Walls: 3 perimeters minimum
 - Supports: Not needed if designed with flat back face
 - Ventilation: Critical — SCD41 needs airflow. Add 4× 3mm holes near sensor bay
-
----
-
-## MicroPython Project Structure
-
-```
-canary_co2/
-├── main.py           # Boot entry point
-├── canary.py         # Main control loop (SCD41 + servo + Wi-Fi logger)
-├── config.py         # Pin assignments and tunable thresholds
-├── wifi_logger.py    # Wi-Fi + collector POST helper
-├── wifi_config.py    # Wi-Fi credentials (gitignored)
-├── servo_tune.py     # Interactive servo tuner (bench tool)
-└── test_hardware.py  # SCD41 + servo bring-up test
-```
 
 ---
 
@@ -235,15 +167,6 @@ from machine import I2C, Pin
 i2c = I2C(0, sda=Pin(6), scl=Pin(7))
 print(i2c.scan())  # Should include 98 (0x62 = SCD41)
 ```
-
----
-
-## Known Issues / Decisions Pending
-
-- [ ] Linkage arm geometry — need to finalize pivot-to-servo distance
-- [ ] Wi-Fi logging — optional: POST readings to Home Assistant or local server
-- [ ] ASC calibration — leaving enabled; revisit if readings drift
-- [ ] Enclosure ventilation placement — must not block LED glow path
 
 ---
 
