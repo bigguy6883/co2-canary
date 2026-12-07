@@ -14,7 +14,7 @@ The SCD41 takes a true-NDIR CO₂ reading every ~5 s. The firmware maps ppm line
 | 800 – 1600 | Tilting forward |
 | ≥ 1600 | Fully drooped |
 
-Thresholds are tunable in `config.py`. The servo eases between angles so the bird never snaps.
+Thresholds are tunable in `config.py`. The servo eases between angles so the bird never snaps, and ignores changes under 2° (`SERVO_DEADBAND_DEG`) so sensor noise doesn't keep it twitching.
 
 ## Hardware
 
@@ -69,7 +69,7 @@ test_hardware.py   # SCD41 + servo bring-up test
    WIFI_PASS = "your-password"
    ```
 
-3. **Point at your collector** in `config.py` — the default expects a host named `homelab.local` running [co2-collector](https://github.com/bigguy6883/co2-collector) on port 5004. If you don't run a collector, the Wi-Fi logger silently disables and the bird still droops.
+3. **Point at your collector** in `config.py` — the default expects a host named `homelab.local` running [co2-collector](https://github.com/bigguy6883/co2-collector) on port 5004. If no collector answers, the bird still droops; the logger just retries once a minute and prints `post: FAILED` on the serial console. To turn the logger off entirely, leave `wifi_config.py` off the board.
 
 4. **Copy the source** to the board:
    ```bash
